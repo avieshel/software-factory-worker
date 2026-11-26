@@ -1,0 +1,24 @@
+services:
+  factory-worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: factory-worker:local
+    restart: unless-stopped
+    stdin_open: true
+    tty: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - ./state/work:/work:rw
+      - ./state/pi:/state/pi:rw
+      - ./state/gnupg:/state/gnupg:rw
+      - ./state/password-store:/state/.password-store:rw
+    environment:
+      - PI_CODING_AGENT_DIR=/state/pi
+      - PI_CODING_AGENT_SESSION_DIR=/state/pi/sessions
+      - PI_TELEMETRY=0
+      - PI_SKIP_VERSION_CHECK=1
+      - GNUPGHOME=/state/gnupg
+      - PASSWORD_STORE_DIR=/state/.password-store

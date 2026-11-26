@@ -7,16 +7,19 @@ check-secrets:
 	gitleaks detect --source . --no-git --redact
 
 build:
-	@echo "TODO: build is implemented in a later task" >&2
-	@exit 1
+	@if [ "$${MULTIARCH:-0}" = "1" ]; then \
+		docker buildx build --platform linux/amd64,linux/arm64 \
+			-t factory-worker:local --load -f docker/Dockerfile .; \
+	else \
+		docker build -t factory-worker:local -f docker/Dockerfile .; \
+	fi
 
 bootstrap:
 	@echo "TODO: bootstrap is implemented in a later task" >&2
 	@exit 1
 
 run:
-	@echo "TODO: run is implemented in a later task" >&2
-	@exit 1
+	docker compose up -d factory-worker
 
 e2e:
 	@if [ "$${RUN_E2E:-0}" != "1" ]; then \
