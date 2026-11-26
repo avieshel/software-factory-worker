@@ -58,6 +58,28 @@ do
   assert_file_contains "$makefile" "$needle" "Makefile bootstrap wires <$needle>"
 done
 
+# prepare must fix bind-mount ownership from inside the image, resolving the
+# worker uid/gid at runtime, and both stateful targets must depend on it.
+for needle in \
+  'prepare:' \
+  'bootstrap: prepare' \
+  'run: prepare' \
+  'docker run --rm -u root' \
+  '--entrypoint sh' \
+  'id -u worker' \
+  'id -g worker' \
+  'mkdir -p /work /state/pi /state/gnupg /state/.password-store' \
+  'chown -R' \
+  'chmod 700 /state/gnupg /state/.password-store'
+do
+  assert_file_contains "$makefile" "$needle" "Makefile prepare wires <$needle>"
+done
+
+makefile_content="$(cat "$makefile")"
+assert_not_contains "$makefile_content" '999' "Makefile does not hardcode uid 999"
+mount_lines="$(grep -c -- '-v ./state/' "$makefile")"
+assert_eq "$mount_lines" '8' "exactly four state mounts per docker run (prepare + bootstrap)"
+
 for needle in 'GH_TOKEN' 'ANTHROPIC_API_KEY'; do
   if grep -qF -- "$needle" "$makefile"; then
     printf 'FAIL: Makefile must not inject <%s>\n' "$needle" >&2

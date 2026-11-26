@@ -1,4 +1,4 @@
-.PHONY: test check-secrets build bootstrap run e2e
+.PHONY: test check-secrets build prepare bootstrap run e2e
 
 test:
 	bash tests/run.sh
@@ -14,7 +14,23 @@ build:
 		docker build -t factory-worker:local -f docker/Dockerfile .; \
 	fi
 
-bootstrap:
+# Prepare the bind-mount sources as the image's non-root worker user. A
+# throwaway root container resolves uid/gid inside the image (no hardcoding)
+# and touches only the four Compose state mounts.
+prepare:
+	@docker run --rm -u root \
+		-v ./state/work:/work:rw \
+		-v ./state/pi:/state/pi:rw \
+		-v ./state/gnupg:/state/gnupg:rw \
+		-v ./state/password-store:/state/.password-store:rw \
+		--entrypoint sh \
+		factory-worker:local \
+		-c 'uid=$$(id -u worker); gid=$$(id -g worker); \
+		    mkdir -p /work /state/pi /state/gnupg /state/.password-store; \
+		    chown -R "$${uid}:$${gid}" /work /state/pi /state/gnupg /state/.password-store; \
+		    chmod 700 /state/gnupg /state/.password-store'
+
+bootstrap: prepare
 	@docker run --rm -it \
 		-v ./state/work:/work:rw \
 		-v ./state/pi:/state/pi:rw \
@@ -26,7 +42,7 @@ bootstrap:
 		factory-worker:local \
 		-c "$$(cat scripts/bootstrap.sh)"
 
-run:
+run: prepare
 	docker compose up -d factory-worker
 
 e2e:
