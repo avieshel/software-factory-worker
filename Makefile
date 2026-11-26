@@ -15,8 +15,16 @@ build:
 	fi
 
 bootstrap:
-	@echo "TODO: bootstrap is implemented in a later task" >&2
-	@exit 1
+	@docker run --rm -it \
+		-v ./state/work:/work:rw \
+		-v ./state/pi:/state/pi:rw \
+		-v ./state/gnupg:/state/gnupg:rw \
+		-v ./state/password-store:/state/.password-store:rw \
+		-e GNUPGHOME=/state/gnupg \
+		-e PASSWORD_STORE_DIR=/state/.password-store \
+		--entrypoint bash \
+		factory-worker:local \
+		-c "$$(cat scripts/bootstrap.sh)"
 
 run:
 	docker compose up -d factory-worker
