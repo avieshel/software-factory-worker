@@ -144,3 +144,38 @@ assert_file_contains "$docker_args" 'history factory-worker:local --no-trunc' \
   "docker history targets factory-worker:local with --no-trunc"
 assert_file_contains "$docker_args" 'logs factory-worker' \
   "docker logs targets factory-worker"
+
+# 7. Regression: a token on the first line of output larger than the pipe
+# buffer must still fail. With pipefail, grep -q used to exit on the first
+# match, SIGPIPE-ing the producer (141) and making the pipeline's if-condition
+# false, so the script printed PASS on a real finding.
+{
+  printf '%s\n' "$fake_github_token"
+  head -c 2000000 /dev/zero | tr '\0' 'x'
+} > "$tmp/large-history.out"
+cp "$tmp/large-history.out" "$history_file"
+: > "$logs_file"
+if out="$(GITLEAKS_FAIL=0 IMAGE_PRESENT=1 CONTAINER_PRESENT=0 \
+  bash "$script" 2>&1)"; then
+  printf 'FAIL: early token in a 2MB docker history stream did not exit nonzero\n' >&2
+  exit 1
+fi
+assert_contains "$out" 'FAIL: docker history' \
+  "2MB history stream with an early token is detected"
+assert_not_contains "$out" 'PASS' \
+  "2MB history stream with an early token never reaches PASS"
+
+{
+  printf '%s\n' "$fake_openai_token"
+  head -c 2000000 /dev/zero | tr '\0' 'x'
+} > "$logs_file"
+: > "$history_file"
+if out="$(GITLEAKS_FAIL=0 IMAGE_PRESENT=0 CONTAINER_PRESENT=1 \
+  bash "$script" 2>&1)"; then
+  printf 'FAIL: early token in a 2MB docker logs stream did not exit nonzero\n' >&2
+  exit 1
+fi
+assert_contains "$out" 'FAIL: docker logs' \
+  "2MB logs stream with an early token is detected"
+assert_not_contains "$out" 'PASS' \
+  "2MB logs stream with an early token never reaches PASS"

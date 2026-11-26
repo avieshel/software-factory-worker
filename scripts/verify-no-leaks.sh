@@ -17,6 +17,14 @@ CONTAINER='factory-worker'
 TOKEN_PATTERN='gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}'
 skipped=0
 
+# Capture Docker output before scanning it. grep -q stops at the first match;
+# piped directly, that SIGPIPEs a producer still writing a large stream (141),
+# and with pipefail the pipeline's false status would hide a real finding.
+tmp_dir="$(mktemp -d)"
+trap 'rm -rf "$tmp_dir"' EXIT
+history_file="$tmp_dir/history.out"
+logs_file="$tmp_dir/logs.out"
+
 # Tracked files: gitleaks exits nonzero on a finding and is redacted so the
 # value itself never reaches the terminal.
 printf '==> gitleaks detect (tracked files)\n'
@@ -29,8 +37,8 @@ fi
 # instead of failing on a missing image.
 if docker image inspect "$IMAGE" >/dev/null 2>&1; then
   printf '==> docker history %s\n' "$IMAGE"
-  if docker history "$IMAGE" --no-trunc 2>/dev/null \
-      | grep -Eqi -- "$TOKEN_PATTERN"; then
+  docker history "$IMAGE" --no-trunc > "$history_file" 2>/dev/null || true
+  if grep -Eqi -- "$TOKEN_PATTERN" "$history_file"; then
     printf 'FAIL: docker history of %s contains a token-shaped string\n' "$IMAGE" >&2
     exit 1
   fi
@@ -43,7 +51,8 @@ fi
 # Container logs: same token shapes, scanned from both stdout and stderr.
 if docker container inspect "$CONTAINER" >/dev/null 2>&1; then
   printf '==> docker logs %s\n' "$CONTAINER"
-  if docker logs "$CONTAINER" 2>&1 | grep -Eqi -- "$TOKEN_PATTERN"; then
+  docker logs "$CONTAINER" > "$logs_file" 2>&1 || true
+  if grep -Eqi -- "$TOKEN_PATTERN" "$logs_file"; then
     printf 'FAIL: docker logs of %s contains a token-shaped string\n' "$CONTAINER" >&2
     exit 1
   fi
