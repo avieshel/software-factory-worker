@@ -23,6 +23,10 @@ RUN set -eu; \
 
 RUN npm install -g @mariozechner/pi-coding-agent@0.73.1
 
+COPY docker/bin/gh-wrapper /usr/local/bin/gh
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod 0755 /usr/local/bin/gh /usr/local/bin/entrypoint.sh
+
 RUN groupadd --system worker \
  && useradd --system --gid worker --create-home --home-dir /home/worker worker
 
