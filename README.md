@@ -55,7 +55,7 @@ The `gh` wrapper reads the token on every call, so a rotated GitHub token takes 
 make run
 ```
 
-`make run` runs `prepare` first (it resolves the image's worker uid/gid at runtime and fixes ownership of the four state mounts), then starts the detached Compose service `factory-worker`. On a fresh `state/work` mount, the entrypoint seeds `/work/AGENTS.md` from the operating manual copied into the image; an existing file is left untouched.
+`make run` runs `prepare` first (it resolves the image's worker uid/gid at runtime and fixes ownership of the five state mounts), then starts the detached Compose service `factory-worker`. On a fresh `state/work` mount, the entrypoint seeds `/work/AGENTS.md` from the operating manual copied into the image; an existing file is left untouched.
 
 ## 4. Attach and give Pi a task
 
@@ -65,7 +65,7 @@ docker exec -it factory-worker tmux attach -t factory
 
 You land in a working Pi session rooted at `/work`. Example task prompt:
 
-> Read `/work/AGENTS.md`. Work GitHub issue #12 in `acme/widget`: create a worktree `agent/12` from `origin/main`, implement the fix, run the repository's tests in that worktree, commit, push the branch, and open a PR summarizing the change. Append durable takeaways to `/state/LESSONS.md`.
+> Read `/work/AGENTS.md`. Work GitHub issue #12 in `acme/widget`: create a worktree `agent/12` from `origin/main`, implement the fix, run the repository's tests in that worktree, commit, push the branch, and open a PR summarizing the change. Append durable takeaways to `/state/lessons/LESSONS.md`.
 
 Use `Ctrl-b d` to detach without stopping the session. Pi sessions live in `state/pi/sessions` and survive container restarts.
 
@@ -89,5 +89,10 @@ RUN_E2E=1 make e2e     # opt-in end-to-end fixture flow
 | `state/pi/` | `/state/pi` | Pi config and JSONL sessions |
 | `state/gnupg/` | `/state/gnupg` | GPG keyring |
 | `state/password-store/` | `/state/.password-store` | encrypted `pass` entries |
+| `state/lessons/` | `/state/lessons` | durable `LESSONS.md` memory |
 
-All four are git-ignored and preserved across container restarts.
+All five are git-ignored and preserved across container restarts. Compose also
+sets `HOME=/state/pi` so `gh auth setup-git` persists its git credential
+helper in `/state/pi/.gitconfig`; git HTTPS pushes keep working after a
+restart. Before bootstrap, or if setup-git genuinely fails, the entrypoint
+prints a distinct warning instead of aborting the Pi session.

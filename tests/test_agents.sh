@@ -26,13 +26,17 @@ for needle in \
   'never print' \
   'tests pass' \
   'open a PR' \
-  '/state/LESSONS.md' \
+  '/state/lessons/LESSONS.md' \
   'session start' \
   'After the task' \
   'append'
 do
   assert_file_contains "$agents" "$needle" "AGENTS.md covers <$needle>"
 done
+
+# The bare path sat on the read-only root filesystem and was lost on restart.
+assert_not_contains "$(cat "$agents")" '/state/LESSONS.md' \
+  "AGENTS.md no longer points at the unmounted /state/LESSONS.md"
 
 # --- image and entrypoint wiring -----------------------------------------
 assert_file_contains "$dockerfile" \

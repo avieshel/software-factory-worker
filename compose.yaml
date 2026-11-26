@@ -16,7 +16,11 @@ services:
       - ./state/pi:/state/pi:rw
       - ./state/gnupg:/state/gnupg:rw
       - ./state/password-store:/state/.password-store:rw
+      - ./state/lessons:/state/lessons:rw
     environment:
+      # gh auth setup-git writes the credential helper to $HOME/.gitconfig;
+      # /state/pi is a rw mount, so git HTTPS auth survives container restarts.
+      - HOME=/state/pi
       - PI_CODING_AGENT_DIR=/state/pi
       - PI_CODING_AGENT_SESSION_DIR=/state/pi/sessions
       - PI_TELEMETRY=0

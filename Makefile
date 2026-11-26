@@ -21,18 +21,20 @@ build:
 
 # Prepare the bind-mount sources as the image's non-root worker user. A
 # throwaway root container resolves uid/gid inside the image (no hardcoding)
-# and touches only the four Compose state mounts.
+# and touches only the five Compose state mounts. /state/pi is also the
+# persisted HOME where gh auth setup-git stores the git credential helper.
 prepare:
 	@docker run --rm -u root \
 		-v ./state/work:/work:rw \
 		-v ./state/pi:/state/pi:rw \
 		-v ./state/gnupg:/state/gnupg:rw \
 		-v ./state/password-store:/state/.password-store:rw \
+		-v ./state/lessons:/state/lessons:rw \
 		--entrypoint sh \
 		factory-worker:local \
 		-c 'uid=$$(id -u worker); gid=$$(id -g worker); \
-		    mkdir -p /work /state/pi /state/gnupg /state/.password-store; \
-		    chown -R "$${uid}:$${gid}" /work /state/pi /state/gnupg /state/.password-store; \
+		    mkdir -p /work /state/pi /state/gnupg /state/.password-store /state/lessons; \
+		    chown -R "$${uid}:$${gid}" /work /state/pi /state/gnupg /state/.password-store /state/lessons; \
 		    chmod 700 /state/gnupg /state/.password-store'
 
 bootstrap: prepare
@@ -41,6 +43,7 @@ bootstrap: prepare
 		-v ./state/pi:/state/pi:rw \
 		-v ./state/gnupg:/state/gnupg:rw \
 		-v ./state/password-store:/state/.password-store:rw \
+		-v ./state/lessons:/state/lessons:rw \
 		-e GNUPGHOME=/state/gnupg \
 		-e PASSWORD_STORE_DIR=/state/.password-store \
 		--entrypoint bash \
@@ -66,7 +69,7 @@ e2e:
 	@echo "Give Pi this task:"
 	@echo "  Read /work/AGENTS.md. Work the issue in /work/fixture-repo/ISSUE.md:"
 	@echo "  create worktree agent/issue-1 from main, make the change, run the tests,"
-	@echo "  commit, push the branch, and open a PR. Append takeaways to /state/LESSONS.md."
+	@echo "  commit, push the branch, and open a PR. Append takeaways to /state/lessons/LESSONS.md."
 	@echo "Verify manually: worktree agent/issue-1 exists; tests passed; branch pushed;"
 	@echo "PR opened. Push/PR need a remote — add one to the throwaway repo first."
 	@echo "Detach from Pi with Ctrl-b d."

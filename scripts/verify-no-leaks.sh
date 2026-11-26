@@ -13,8 +13,9 @@ cd "$root"
 
 IMAGE='factory-worker:local'
 CONTAINER='factory-worker'
-# GitHub PATs (classic and fine-grained) and OpenAI-style API keys.
-TOKEN_PATTERN='gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}'
+# GitHub PATs (classic gh[pousr]_ and fine-grained github_pat_) plus
+# OpenAI-style sk- API keys.
+TOKEN_PATTERN='gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}'
 skipped=0
 
 # Capture Docker output before scanning it. grep -q stops at the first match;

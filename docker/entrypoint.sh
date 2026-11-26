@@ -18,9 +18,18 @@ if [ ! -f /work/AGENTS.md ] && [ -f /opt/factory/AGENTS.md ]; then
 fi
 
 # `gh` is the pass-backed wrapper in the image, so git HTTPS authentication
-# resolves the same token without writing it into git config. Before bootstrap
-# the token is absent: warn briefly instead of aborting the session.
-if ! gh auth setup-git >/dev/null 2>&1; then
+# resolves the same token without writing it into git config. `gh auth
+# setup-git` stores the credential helper in $HOME/.gitconfig; Compose sets
+# HOME=/state/pi (a persisted rw mount) so it survives restarts.
+#
+# Distinguish "not bootstrapped yet" from a real setup-git failure: they need
+# different responses. Check the token's presence without printing its value,
+# and never abort the Pi session for either case.
+if pass show github/token >/dev/null 2>&1; then
+  if ! gh auth setup-git >/dev/null 2>&1; then
+    printf 'warning: gh auth setup-git failed despite a configured token; git HTTPS auth is unavailable\n' >&2
+  fi
+else
   printf 'warning: GitHub token not configured yet; git HTTPS auth is unavailable\n' >&2
 fi
 

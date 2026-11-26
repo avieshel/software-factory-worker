@@ -51,6 +51,7 @@ for needle in \
   './state/pi:/state/pi:rw' \
   './state/gnupg:/state/gnupg:rw' \
   './state/password-store:/state/.password-store:rw' \
+  './state/lessons:/state/lessons:rw' \
   'GNUPGHOME=/state/gnupg' \
   'PASSWORD_STORE_DIR=/state/.password-store' \
   'scripts/bootstrap.sh'
@@ -60,6 +61,8 @@ done
 
 # prepare must fix bind-mount ownership from inside the image, resolving the
 # worker uid/gid at runtime, and both stateful targets must depend on it.
+# /state/pi is the persisted HOME (see compose.yaml) and /state/lessons holds
+# the durable LESSONS.md, so both belong in the prepared set.
 for needle in \
   'prepare:' \
   'bootstrap: prepare' \
@@ -68,17 +71,20 @@ for needle in \
   '--entrypoint sh' \
   'id -u worker' \
   'id -g worker' \
-  'mkdir -p /work /state/pi /state/gnupg /state/.password-store' \
+  'mkdir -p /work /state/pi /state/gnupg /state/.password-store /state/lessons' \
   'chown -R' \
   'chmod 700 /state/gnupg /state/.password-store'
 do
   assert_file_contains "$makefile" "$needle" "Makefile prepare wires <$needle>"
 done
-
 makefile_content="$(cat "$makefile")"
+assert_contains "$makefile_content" \
+  '/work /state/pi /state/gnupg /state/.password-store /state/lessons' \
+  "prepare chowns the persisted HOME and lessons mount along with the other state"
+
 assert_not_contains "$makefile_content" '999' "Makefile does not hardcode uid 999"
 mount_lines="$(grep -c -- '-v ./state/' "$makefile")"
-assert_eq "$mount_lines" '8' "exactly four state mounts per docker run (prepare + bootstrap)"
+assert_eq "$mount_lines" '10' "exactly five state mounts per docker run (prepare + bootstrap)"
 
 for needle in 'GH_TOKEN' 'ANTHROPIC_API_KEY'; do
   if grep -qF -- "$needle" "$makefile"; then

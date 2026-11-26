@@ -29,6 +29,7 @@ for needle in \
   'docker logs' \
   'factory-worker' \
   'gh[pousr]_[A-Za-z0-9]{20,}' \
+  'github_pat_[A-Za-z0-9_]{20,}' \
   'sk-[A-Za-z0-9]{20,}' \
   'exit 1'
 do
@@ -83,6 +84,7 @@ chmod +x "$stub_dir/gitleaks" "$stub_dir/docker"
 # itself never contains a credential-shaped literal.
 token_body="$(printf 'A%.0s' {1..24})"
 fake_github_token="ghp_${token_body}"
+fake_fine_grained_token="github_pat_${token_body}"
 fake_openai_token="sk-${token_body}"
 
 export PATH="$stub_dir:$PATH"
@@ -125,6 +127,27 @@ if out="$(GITLEAKS_FAIL=0 IMAGE_PRESENT=0 CONTAINER_PRESENT=1 \
   exit 1
 fi
 assert_contains "$out" 'docker logs' "logs finding names the failed check"
+
+# 4b. Fine-grained PATs are the credential type v0 actually uses; they must
+# fail in both streams just like classic tokens.
+printf '%s\n' "$fake_fine_grained_token" > "$history_file"
+: > "$logs_file"
+if out="$(GITLEAKS_FAIL=0 IMAGE_PRESENT=1 CONTAINER_PRESENT=0 \
+  bash "$script" 2>&1)"; then
+  printf 'FAIL: a fine-grained PAT in docker history did not exit nonzero\n' >&2
+  exit 1
+fi
+assert_contains "$out" 'FAIL: docker history' \
+  "fine-grained PAT in history names the failed check"
+: > "$history_file"
+printf '%s\n' "$fake_fine_grained_token" > "$logs_file"
+if out="$(GITLEAKS_FAIL=0 IMAGE_PRESENT=0 CONTAINER_PRESENT=1 \
+  bash "$script" 2>&1)"; then
+  printf 'FAIL: a fine-grained PAT in docker logs did not exit nonzero\n' >&2
+  exit 1
+fi
+assert_contains "$out" 'FAIL: docker logs' \
+  "fine-grained PAT in logs names the failed check"
 
 # 5. Artifacts present and clean -> PASS with no skip warnings.
 : > "$history_file"

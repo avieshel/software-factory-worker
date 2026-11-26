@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Verifies the pinned multi-arch image definition and the Compose wiring:
-# exact versions, no secret inputs, four rw state mounts, and a read-only
+# exact versions, no secret inputs, five rw state mounts, and a read-only
 # container with an ephemeral /tmp.
 set -uo pipefail
 
@@ -40,6 +40,8 @@ for needle in \
   './state/pi:/state/pi:rw' \
   './state/gnupg:/state/gnupg:rw' \
   './state/password-store:/state/.password-store:rw' \
+  './state/lessons:/state/lessons:rw' \
+  'HOME=/state/pi' \
   'PI_CODING_AGENT_DIR=/state/pi' \
   'PI_CODING_AGENT_SESSION_DIR=/state/pi/sessions' \
   'read_only: true' \

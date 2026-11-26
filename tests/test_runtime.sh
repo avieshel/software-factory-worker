@@ -24,6 +24,7 @@ api_file="$tmp/pi-api-key"
 tmux_file="$tmp/tmux-args"
 wrapper_out="$tmp/wrapper.out"
 entry_out="$tmp/entrypoint.out"
+failure_out="$tmp/entrypoint-failure.out"
 
 cat > "$stub_dir/pass" <<'EOF'
 #!/usr/bin/env bash
@@ -153,6 +154,31 @@ assert_contains "$no_secret_output" 'warning: GitHub token not configured yet' \
 assert_not_contains "$(cat "$api_file")" 'TEST_API_SENTINEL' \
   "Pi starts without the API key before bootstrap"
 
+# --- entrypoint with a token but a real setup-git failure ------------------
+# A configured token must not be reported as "not configured"; a genuine
+# setup-git failure gets its own warning and never prints the token.
+fail_bin="$tmp/fail-bin"
+mkdir -p "$fail_bin"
+cat > "$fail_bin/gh-real" <<'EOF'
+#!/usr/bin/env bash
+printf 'simulated gh auth setup-git failure\n' >&2
+exit 1
+EOF
+chmod +x "$fail_bin/gh-real"
+: > "$token_file"
+if ! PATH="$fail_bin:$PATH" bash "$entrypoint" >"$failure_out" 2>&1; then
+  printf 'FAIL: entrypoint aborted on a gh auth setup-git failure: %s\n' \
+    "$(cat "$failure_out")" >&2
+  exit 1
+fi
+failure_output="$(cat "$failure_out")"
+assert_contains "$failure_output" 'warning: gh auth setup-git failed' \
+  "a real setup-git failure gets its own warning"
+assert_not_contains "$failure_output" 'GitHub token not configured yet' \
+  "a real setup-git failure is not reported as a missing token"
+assert_not_contains "$failure_output" 'TEST_TOKEN_SENTINEL' \
+  "setup-git failure warning does not leak the token"
+
 # --- source-level guards --------------------------------------------------
 for script in "$wrapper" "$entrypoint"; do
   content="$(cat "$script")"
@@ -173,3 +199,5 @@ do
 done
 assert_file_contains compose.yaml 'container_name: factory-worker' \
   "compose pins the container name to factory-worker"
+assert_file_contains compose.yaml 'HOME=/state/pi' \
+  "compose gives gh a writable, persisted HOME for the git credential helper"

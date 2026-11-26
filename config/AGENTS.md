@@ -5,8 +5,8 @@ every task.
 
 ## Session start
 
-Read `/state/LESSONS.md` at session start if it exists. It holds durable
-takeaways from earlier tasks; use them to avoid repeating past mistakes.
+Read `/state/lessons/LESSONS.md` at session start if it exists. It holds
+durable takeaways from earlier tasks; use them to avoid repeating past mistakes.
 
 ## Repositories and worktrees
 
@@ -30,5 +30,6 @@ when the tests pass. Never open a PR on a failing build; fix the tests first.
 
 ## Durable memory
 
-After the task, append durable takeaways to `/state/LESSONS.md` so future
-sessions can benefit. Keep entries short and factual.
+After the task, append durable takeaways to `/state/lessons/LESSONS.md` so
+future sessions can benefit. Keep entries short and factual. The file lives
+on a rw bind mount, so entries survive container restarts.
