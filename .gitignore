@@ -1,1 +1,16 @@
+# Secrets and local state — never commit these.
+.env
+.env.*
+*.pem
+*.key
+*.p12
+.password-store/
+state/
+work/
+
+# Local build artefacts.
+.DS_Store
+node_modules/
+
+# Isolated git worktrees (kept from preflight).
 .worktrees/

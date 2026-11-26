@@ -1,0 +1,3 @@
+# Factory Worker v0
+
+Factory Worker is a single Docker container that runs the Pi coding agent with runtime-only, `pass`-backed credentials: a human attaches to a durable tmux session, describes a task (for example, a GitHub issue), and the agent works in an isolated git worktree, tests and commits its change, pushes it, and opens a pull request for review. The agent owns judgment while infrastructure owns durability and safety: no credentials are baked into the image, and repo guardrails (gitleaks, pre-commit hooks, CI) keep secrets out of commits. Run `make test` to exercise the repo checks and `make check-secrets` to scan the working tree for leaked secrets.

@@ -1,0 +1,10 @@
+.git
+.github
+.env*
+*.pem
+*.key
+state/
+work/
+docs/
+tests/
+node_modules/
