@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Operator-side leak check: tracked files, image history, and container logs.
+#
+# The gitleaks scan always runs and always fails on a real finding. Docker
+# checks are skipped with a clear warning when the image or container is not
+# present (e.g. on a clean checkout); they still fail on any token-shaped
+# string when the artifacts do exist. This is intentionally a local check, not
+# a CI step: CI has neither the built image nor a running container.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root"
+
+IMAGE='factory-worker:local'
+CONTAINER='factory-worker'
+# GitHub PATs (classic and fine-grained) and OpenAI-style API keys.
+TOKEN_PATTERN='gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}'
+skipped=0
+
+# Tracked files: gitleaks exits nonzero on a finding and is redacted so the
+# value itself never reaches the terminal.
+printf '==> gitleaks detect (tracked files)\n'
+if ! gitleaks detect --source . --no-git --redact; then
+  printf 'FAIL: gitleaks found a credential in tracked files\n' >&2
+  exit 1
+fi
+
+# Image layers: inspect guards the history check so a clean checkout warns
+# instead of failing on a missing image.
+if docker image inspect "$IMAGE" >/dev/null 2>&1; then
+  printf '==> docker history %s\n' "$IMAGE"
+  if docker history "$IMAGE" --no-trunc 2>/dev/null \
+      | grep -Eqi -- "$TOKEN_PATTERN"; then
+    printf 'FAIL: docker history of %s contains a token-shaped string\n' "$IMAGE" >&2
+    exit 1
+  fi
+else
+  printf 'WARNING: image %s not found; skipping docker history check (run make build first)\n' \
+    "$IMAGE" >&2
+  skipped=$((skipped + 1))
+fi
+
+# Container logs: same token shapes, scanned from both stdout and stderr.
+if docker container inspect "$CONTAINER" >/dev/null 2>&1; then
+  printf '==> docker logs %s\n' "$CONTAINER"
+  if docker logs "$CONTAINER" 2>&1 | grep -Eqi -- "$TOKEN_PATTERN"; then
+    printf 'FAIL: docker logs of %s contains a token-shaped string\n' "$CONTAINER" >&2
+    exit 1
+  fi
+else
+  printf 'WARNING: container %s not found; skipping docker logs check (run make run first)\n' \
+    "$CONTAINER" >&2
+  skipped=$((skipped + 1))
+fi
+
+if (( skipped > 0 )); then
+  printf 'PASS: gitleaks clean; %d docker check(s) skipped (see warnings above)\n' \
+    "$skipped"
+else
+  printf 'PASS: gitleaks, docker history, and docker logs are clean\n'
+fi

@@ -1,10 +1,15 @@
-.PHONY: test check-secrets build prepare bootstrap run e2e
+.PHONY: test check-secrets verify-no-leaks build prepare bootstrap run e2e
 
 test:
 	bash tests/run.sh
 
 check-secrets:
 	gitleaks detect --source . --no-git --redact
+
+# Operator-only: gitleaks plus image-history and container-log checks.
+# Docker checks warn and skip when their artifacts do not exist yet.
+verify-no-leaks:
+	bash scripts/verify-no-leaks.sh
 
 build:
 	@if [ "$${MULTIARCH:-0}" = "1" ]; then \
@@ -45,10 +50,23 @@ bootstrap: prepare
 run: prepare
 	docker compose up -d factory-worker
 
+# Opt-in end-to-end check. Creates a throwaway local repo, then hands the
+# task to a human at the Pi tmux session: v0 deliberately has no automation
+# that picks up issues or merges PRs.
 e2e:
 	@if [ "$${RUN_E2E:-0}" != "1" ]; then \
 		echo "e2e is opt-in: set RUN_E2E=1 to run it" >&2; \
 		exit 1; \
 	fi
-	@echo "TODO: e2e harness is implemented in a later task" >&2
-	@exit 1
+	@bash tests/e2e/fixture-repo.sh
+	@echo ""
+	@echo "Fixture repo: $${FIXTURE_DIR:-state/work/fixture-repo} (the default is /work/fixture-repo in the container)."
+	@echo "Adjust the paths below if you set FIXTURE_DIR. Attach to Pi:"
+	@echo "  docker exec -it factory-worker tmux attach -t factory"
+	@echo "Give Pi this task:"
+	@echo "  Read /work/AGENTS.md. Work the issue in /work/fixture-repo/ISSUE.md:"
+	@echo "  create worktree agent/issue-1 from main, make the change, run the tests,"
+	@echo "  commit, push the branch, and open a PR. Append takeaways to /state/LESSONS.md."
+	@echo "Verify manually: worktree agent/issue-1 exists; tests passed; branch pushed;"
+	@echo "PR opened. Push/PR need a remote — add one to the throwaway repo first."
+	@echo "Detach from Pi with Ctrl-b d."
