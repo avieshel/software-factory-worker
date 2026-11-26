@@ -27,6 +27,10 @@ entry_out="$tmp/entrypoint.out"
 
 cat > "$stub_dir/pass" <<'EOF'
 #!/usr/bin/env bash
+# NO_SECRETS=1 simulates a fresh container before `make bootstrap`.
+if [[ -n "${NO_SECRETS-}" ]]; then
+  exit 1
+fi
 case "$1 ${2-}" in
   'show github/token') printf '%s\n' TEST_TOKEN_SENTINEL ;;
   'show ai/anthropic') printf '%s\n' TEST_API_SENTINEL ;;
@@ -36,6 +40,10 @@ EOF
 
 cat > "$stub_dir/gh-real" <<EOF
 #!/usr/bin/env bash
+if [[ -z "\${GH_TOKEN-}" ]]; then
+  printf 'error: no GitHub token available\n' >&2
+  exit 1
+fi
 printf 'GH_TOKEN=%s\n' "\${GH_TOKEN-}" > "$token_file"
 printf '%s\n' "\$@" >> "$token_file"
 EOF
@@ -117,6 +125,34 @@ assert_not_contains "$entry_output" 'TEST_TOKEN_SENTINEL' \
 assert_not_contains "$entry_output" 'TEST_API_SENTINEL' \
   "entrypoint output does not leak the API key"
 
+# --- entrypoint with an empty pass store (before bootstrap) ---------------
+no_secret_out="$tmp/entrypoint-no-secrets.out"
+: > "$token_file"
+: > "$tmux_file"
+: > "$api_file"
+if ! NO_SECRETS=1 bash "$entrypoint" >"$no_secret_out" 2>&1; then
+  printf 'FAIL: entrypoint aborted with an empty pass store: %s\n' \
+    "$(cat "$no_secret_out")" >&2
+  exit 1
+fi
+for arg in new-session -d -s factory -c /work pi; do
+  assert_file_contains "$tmux_file" "$arg" \
+    "no-secret entrypoint still starts tmux with <$arg>"
+done
+assert_not_contains "$(cat "$token_file")" 'TEST_TOKEN_SENTINEL' \
+  "no-secret entrypoint passes no token value to gh-real"
+no_secret_output="$(cat "$no_secret_out")"
+assert_not_contains "$no_secret_output" 'TEST_TOKEN_SENTINEL' \
+  "no-secret entrypoint does not print the token"
+assert_not_contains "$no_secret_output" 'TEST_API_SENTINEL' \
+  "no-secret entrypoint does not print the API key"
+assert_contains "$no_secret_output" 'warning: Anthropic API key not configured yet' \
+  "no-secret entrypoint warns about the missing API key"
+assert_contains "$no_secret_output" 'warning: GitHub token not configured yet' \
+  "no-secret entrypoint warns about the missing GitHub token"
+assert_not_contains "$(cat "$api_file")" 'TEST_API_SENTINEL' \
+  "Pi starts without the API key before bootstrap"
+
 # --- source-level guards --------------------------------------------------
 for script in "$wrapper" "$entrypoint"; do
   content="$(cat "$script")"
@@ -135,3 +171,5 @@ for needle in \
 do
   assert_file_contains "$dockerfile" "$needle" "Dockerfile contains <$needle>"
 done
+assert_file_contains compose.yaml 'container_name: factory-worker' \
+  "compose pins the container name to factory-worker"
