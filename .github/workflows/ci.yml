@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install pre-commit and gitleaks
+        run: |
+          pipx install pre-commit
+          mkdir -p "$RUNNER_TEMP/gitleaks"
+          curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+            | tar -xz -C "$RUNNER_TEMP/gitleaks" gitleaks
+          echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP/gitleaks:$PATH"
+          gitleaks version
+
+      - name: Check patch whitespace
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git diff --check "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}"
+          else
+            git diff --check HEAD^1 HEAD
+          fi
+
+      - name: Run test suite
+        run: |
+          if [ -f Makefile ] && grep -q '^test:' Makefile; then
+            make test
+          fi
+
+      - name: Scan for secrets
+        run: |
+          if [ -f Makefile ] && grep -q '^check-secrets:' Makefile; then
+            make check-secrets
+          else
+            gitleaks detect --source . --no-git --redact
+          fi
+
+      - name: Run pre-commit hooks
+        if: hashFiles('.pre-commit-config.yaml') != ''
+        run: pre-commit run --all-files
